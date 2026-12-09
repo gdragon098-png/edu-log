@@ -1389,6 +1389,11 @@ async function buildPdf(btn){
   if(!window.html2canvas)await loadScript(CDN+"html2canvas/1.4.1/html2canvas.min.js");if(!window.jspdf)await loadScript(CDN+"jspdf/2.5.1/jspdf.umd.min.js");
   const host=document.createElement("div");host.className="pdfhost";host.innerHTML=pagesHTML();document.body.appendChild(host);
   try{fitCover(host);
+    // PDF 도구는 border-style:hidden을 몰라 안쪽 표 바깥선을 겹쳐 그림 → 바깥 칸과 맞닿은 선을 직접 지움
+    host.querySelectorAll("table.inner").forEach(t=>{const T=t.getBoundingClientRect();
+      t.querySelectorAll(":scope>tbody>tr>td,:scope>tr>td").forEach(td=>{const r=td.getBoundingClientRect(),s=td.style;
+        if(Math.abs(r.top-T.top)<2)s.borderTop="none";if(Math.abs(r.bottom-T.bottom)<2)s.borderBottom="none";
+        if(Math.abs(r.left-T.left)<2)s.borderLeft="none";if(Math.abs(r.right-T.right)<2)s.borderRight="none"})});
     await Promise.all([...host.querySelectorAll("img")].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
     const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});const pages=[...host.querySelectorAll(".page")];
     for(let i=0;i<pages.length;i++){btn.textContent=`PDF 만드는 중… ${i+1}/${pages.length}`;
