@@ -147,6 +147,15 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
   .app[data-view=edit] .list-only{display:none}
 }
 @media(min-width:900px){.list-only{display:block}}
+.scanpg{padding:6mm;align-items:center;justify-content:center}
+.scanpg img{max-width:100%;max-height:100%;object-fit:contain}
+.scaned{position:fixed;inset:0;background:#141414;z-index:70;display:none;flex-direction:column;color:#fff}
+.scbar{display:flex;gap:6px;align-items:center;padding:10px;font-size:13.5px}.scbar>*{flex:0 0 auto}.scbar span{flex:1 1 auto;text-align:center}
+.scwrap{flex:1;position:relative;touch-action:none;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:18px}
+#scCv{max-width:100%;max-height:100%;display:block}
+#scSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scaned .btn:not(.primary){background:#fff;color:#1d2433;border-color:#fff}
+.scfoot{display:flex;gap:8px;align-items:center;padding:10px;font-size:13.5px}.scfoot label{flex:1;color:#fff}
 </style>
 </head>
 <body>
@@ -229,6 +238,14 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
     <div class="thumbs" id="thumbs"></div>
   </div>
 
+  <div class="sec main">
+    <h2>⑥ 서명지 스캔 <span class="hint" style="font-weight:normal">(선택)</span></h2>
+    <div class="drop" id="signDrop">✍ 서명받은 종이 사진 올리기<br><span class="hint">종이 모서리를 맞추면 스캔한 것처럼 반듯하게 바꿔 서명지 자리에 붙입니다</span></div>
+    <input type="file" id="signFile" accept="image/*" multiple hidden>
+    <label class="inl" id="signBlankWrap" style="margin-top:8px;font-size:13.5px;display:none"><input type="checkbox" id="f_signBlank"> 빈 서명지 양식도 함께 넣기</label>
+    <div class="thumbs" id="signThumbs"></div>
+  </div>
+
   <button class="btn primary big" id="pdfBtn">📄 PDF로 내려받기</button>
   <button class="btn big" id="docxBtn">📝 한글에서 열 파일로 내려받기 (.docx)</button>
   <div class="hint" style="text-align:center">.docx는 한글에서 바로 열리고 “다른 이름으로 저장 → HWP”로 바꿀 수 있습니다.</div>
@@ -263,6 +280,11 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
   <div class="zoombar"><button class="btn sm" id="pdfBtn2">PDF</button><button class="btn sm" data-z="-">－</button><button class="btn sm" data-z="+">＋</button></div>
   <div class="pages" id="pages"></div>
 </div>
+</div>
+<div class="scaned" id="scanEd">
+  <div class="scbar"><button class="btn" id="scCancel">취소</button><span id="scTitle">모서리 4개를 종이 끝에 맞추세요</span><button class="btn primary" id="scOk">완료</button></div>
+  <div class="scwrap" id="scWrap"><canvas id="scCv"></canvas><svg id="scSvg"></svg></div>
+  <div class="scfoot"><label class="inl"><input type="checkbox" id="scBw" checked> 스캔 효과 (그림자 없애고 바탕 하얗게)</label><button class="btn" id="scReset">자동 맞춤</button><button class="btn" id="scRot">↻ 회전</button></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box2"><p id="modalMsg"></p><div class="row"><button class="btn" id="modalNo">취소</button><button class="btn primary" id="modalYes">확인</button></div></div></div>
@@ -699,7 +721,10 @@ const LS="eduLog.m1.";
 const BIG=new Set(["draft","logs"]),MEM={};let idb=null;const idbT={};
 function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open("eduLogOffline",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
 async function idbLoad(){idb=await idbOpen();if(!idb)return;await Promise.all([...BIG].map(k=>new Promise(res=>{const q=idb.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>{MEM[k]=q.result===undefined?null:JSON.stringify(q.result);res()};q.onerror=()=>res()})))}
-function idbPut(k){clearTimeout(idbT[k]);idbT[k]=setTimeout(()=>{const v=MEM[k];if(idb){try{idb.transaction("kv","readwrite").objectStore("kv").put(JSON.parse(v),k)}catch(e){toast("휴대폰 저장 공간이 부족합니다")}}else{try{localStorage.setItem(LS+k,v)}catch(e){toast("저장 공간이 부족합니다 — 오래된 일지를 지워 주세요")}}},300)}
+function idbFlushAll(){Object.keys(idbT).forEach(k=>{if(idbT[k]){clearTimeout(idbT[k]);idbW(k)}})}
+addEventListener("pagehide",idbFlushAll);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")idbFlushAll()});
+function idbPut(k){clearTimeout(idbT[k]);idbT[k]=setTimeout(()=>idbW(k),300)}
+function idbW(k){idbT[k]=0;{const v=MEM[k];if(idb){try{idb.transaction("kv","readwrite").objectStore("kv").put(JSON.parse(v),k)}catch(e){toast("휴대폰 저장 공간이 부족합니다")}}else{try{localStorage.setItem(LS+k,v)}catch(e){toast("저장 공간이 부족합니다 — 오래된 일지를 지워 주세요")}}}}
 const lsGet=k=>{try{if(BIG.has(k)&&idb)return JSON.parse(MEM[k]??"null");return JSON.parse(localStorage.getItem(LS+k))}catch(e){return null}};
 const lsSet=(k,v)=>{if(BIG.has(k)){MEM[k]=JSON.stringify(v);idbPut(k);return}try{localStorage.setItem(LS+k,JSON.stringify(v))}catch(e){}};
 const use=n=>{try{return window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
@@ -849,13 +874,13 @@ function setDates(d){const t=new Date();
 function latestOf(type,group){return LOGS.find(l=>l.type==type&&l.group===group)}
 function newDoc(type,group,from){
   const base=from||latestOf(type,group);let d;
-  if(base){d=clone(base);d.photos=[];d.absent=[];}else d=defaultDoc(type,group);
+  if(base){d=clone(base);d.photos=[];d.absent=[];d.signScans=[];d.signBlank=false;}else d=defaultDoc(type,group);
   ["updatedAt","updatedBy","createdAt","createdBy","touched"].forEach(k=>delete d[k]);
   d.id=newId();setDates(d);return d;
 }
 function applyTemplate(type,group){
   const base=latestOf(type,group)||defaultDoc(type,group);
-  const keep={id:S.id,date:S.date,dateEnd:S.dateEnd,photos:S.photos,createdAt:S.createdAt,createdBy:S.createdBy};
+  const keep={id:S.id,date:S.date,dateEnd:S.dateEnd,photos:S.photos,signScans:S.signScans,signBlank:S.signBlank,createdAt:S.createdAt,createdBy:S.createdBy};
   const fresh=!S.touched;
   TPL_KEYS.forEach(k=>{if(base[k]!==undefined)S[k]=clone(base[k])});
   if(fresh){S.topics=clone(base.topics||[]);S.titles=base.titles||""}
@@ -866,6 +891,7 @@ function applyTemplate(type,group){
 /* ============ 저장 (공유 DB, 없으면 이 기기) ============ */
 function snapshotDoc(){
   const d=clone(S);d.photos=(S.photos||[]).map(p=>({id:"",cap:p.cap||"",w:p.w,h:p.h,src:p.src}));
+  d.signScans=(S.signScans||[]).map(p=>({id:"",w:p.w,h:p.h,src:p.src}));
   return d;
 }
 function markDirty(){S.touched=true;dirty=true;editSeq++;lsSet("draft",S);setSave("저장 중…");clearTimeout(saveTimer);saveTimer=setTimeout(flush,1200)}
@@ -922,7 +948,7 @@ function fillCfg(){
 }
 function fillForm(){
   fillSelects();fillCfg();
-  $("f_range").checked=!!S.range;
+  $("f_range").checked=!!S.range;renderSignThumbs();
   $("f_date").value=S.date||"";$("f_dateEnd").value=S.dateEnd||"";
   $("endWrap").style.display=S.range?"":"none";$("groupsWrap").style.display=S.range?"":"none";
   DOC_FIELDS.forEach(f=>{const el=$("f_"+f);if(el)el.value=S[f]??""});
@@ -1098,7 +1124,9 @@ function signPagesHTML(){
     return `<div class="page">${topLogoHTML()}<div class="sgt">${esc(S.signTitle)}</div><div class="sgs">${esc(tok(S.signSub))}</div><table class="sgtab">${rows}</table></div>`;
   });
 }
-function pagesHTML(){return [cover(),...contentPages().map(contentPageHTML),...photoPagesHTML(),...signPagesHTML()].join("")}
+function pagesHTML(){return [cover(),...contentPages().map(contentPageHTML),...photoPagesHTML(),...signOutHTML()].join("")}
+function signOutHTML(){const L=S.signScans||[];if(!L.length)return signPagesHTML();
+  const sc=L.map(p=>`<div class="page scanpg"><img src="${esc(photoSrc(p))}" alt=""></div>`);return S.signBlank?[...signPagesHTML(),...sc]:sc}
 function fitCover(root){
   const cv=root.querySelector(".page"),cb=cv&&cv.querySelector(".ct .body");
   if(cb){let fs=9.6;while(cv.scrollHeight>cv.clientHeight+1&&fs>7){fs-=.2;cb.style.fontSize=fs+"pt";cb.style.lineHeight=fs<8.6?"1.4":"1.55"}}
@@ -1135,10 +1163,11 @@ $("panel").addEventListener("input",e=>{
   else if(id==="f_instructor"){S.instructor=el.value;
     const hit=CFG.instructors.split("\n").map(l=>l.trim().split(/\s+/)).find(t=>t[0]===el.value.trim()&&t.length>1);
     if(hit){S.position=hit.slice(1).join(" ");$("f_position").value=S.position}}
+  else if(id==="f_signBlank")S.signBlank=el.checked;
   else if(id.startsWith("f_")){S[id.slice(2)]=el.value;if(id==="f_photoCap"||id==="f_groups")renderThumbs()}
   else if(el.dataset.name!==undefined){const n=el.dataset.name;S.absent=(S.absent||[]).filter(x=>x!==n);if(!el.checked)S.absent.push(n)}
   else if(el.closest(".topic")){S.topics[+el.closest(".topic").dataset.i][el.dataset.k]=el.value}
-  else if(el.closest(".thumb")){S.photos[+el.closest(".thumb").dataset.i].cap=el.value}
+  else if(el.closest("#thumbs .thumb")){S.photos[+el.closest(".thumb").dataset.i].cap=el.value}
   else return;
   markDirty();render();
 });
@@ -1150,7 +1179,7 @@ $("panel").addEventListener("click",async e=>{
     if(b.dataset.act==="copy"){const l=LOGS.find(x=>x.id===it.dataset.id);if(l){flush();S=newDoc(l.type,l.group,l);dirty=false;lsSet("draft",S);fillForm();setView("edit");toast("복사해서 새 일지를 만들었습니다 (날짜는 오늘)")}}
     return}
   if(b.dataset.act==="all"||b.dataset.act==="none"){S.absent=b.dataset.act==="all"?[]:groupPeople().map(p=>p.name);renderPeople();markDirty();render();return}
-  const tp=b.closest(".topic"),th=b.closest(".thumb");
+  const tp=b.closest(".topic"),th=b.closest("#thumbs .thumb");
   if(tp){const i=+tp.dataset.i,A=S.topics;
     if(b.dataset.act==="del"){if(!await ask("이 교육내용 페이지를 삭제할까요?","삭제"))return;A.splice(i,1)}
     if(b.dataset.act==="up"&&i>0)[A[i-1],A[i]]=[A[i],A[i-1]];
@@ -1164,7 +1193,7 @@ $("panel").addEventListener("click",async e=>{
 $("addTopic").onclick=()=>{S.topics.push({heading:"",subject:"",body:"□ \n○ "});renderTopics();markDirty();render()};
 $("newBtn").onclick=()=>{flush();S=newDoc(S.type,S.group);dirty=false;lsSet("draft",S);fillForm();setView("edit");toast("새 교육일지 — 입력하면 자동 저장됩니다")};
 $("reset").onclick=async()=>{if(!await ask("이 일지를 기본 양식으로 되돌릴까요?\n(교육내용·인원 등 입력값이 초기화되고 사진과 날짜는 유지)","되돌리기"))return;
-  const keep={id:S.id,date:S.date,dateEnd:S.dateEnd,photos:S.photos,createdAt:S.createdAt,createdBy:S.createdBy};S=Object.assign(defaultDoc(S.type,S.group),keep);markDirty();fillForm()};
+  const keep={id:S.id,date:S.date,dateEnd:S.dateEnd,photos:S.photos,signScans:S.signScans,signBlank:S.signBlank,createdAt:S.createdAt,createdBy:S.createdBy};S=Object.assign(defaultDoc(S.type,S.group),keep);markDirty();fillForm()};
 $("delBtn").onclick=async()=>{if(!await ask("이 교육일지를 삭제할까요?\n되돌릴 수 없습니다.","삭제"))return;
   const id=S.id;clearTimeout(saveTimer);dirty=false;
   try{if(db&&canWrite)await saveQ.then(()=>db.doc("logs/"+id).delete());else{lsSet("logs",(lsGet("logs")||[]).filter(l=>l.id!==id));LOGS=LOGS.filter(l=>l.id!==id)}}catch(e){toast("삭제하지 못했습니다(권한 확인)");return}
@@ -1202,6 +1231,111 @@ $("logoFile").onchange=async()=>{const f=$("logoFile").files[0];$("logoFile").va
     saveCfgSoon();fillCfg();render();toast("로고를 넣었습니다")}catch(e){toast("로고를 올리지 못했습니다")}};
 $("logoDel").onclick=()=>{CFG.logoSrc="";saveCfgSoon();fillCfg();render()};
 $("wideLogoDel").onclick=()=>{CFG.wideSrc="";saveCfgSoon();fillCfg();render()};
+
+/* ============ 서명지 스캔 ============ */
+function renderSignThumbs(){
+  const L=S.signScans||[];$("f_signBlank").checked=!!S.signBlank;$("signBlankWrap").style.display=L.length?"":"none";
+  $("signThumbs").innerHTML=L.map((p,i)=>`
+   <div class="thumb" data-i="${i}"><img src="${esc(photoSrc(p))}" alt="" style="object-fit:contain;background:#fff">
+    <div class="f" style="font-size:13.5px">서명지 ${i+1}쪽${p.id||!db?"":" <span style='color:#c0392b'>(이 기기만)</span>"}</div>
+    <div class="b"><button class="btn sm" data-act="up" aria-label="위로">▲</button><button class="btn sm" data-act="down" aria-label="아래로">▼</button><button class="btn sm danger" data-act="del" aria-label="삭제">✕</button></div>
+   </div>`).join("");
+}
+$("signThumbs").addEventListener("click",async e=>{const b=e.target.closest("button"),th=e.target.closest(".thumb");if(!b||!th)return;e.stopPropagation();
+  const i=+th.dataset.i,A=S.signScans;
+  if(b.dataset.act==="del"){if(!await ask("이 서명지 스캔을 뺄까요?","빼기"))return;A.splice(i,1)}
+  if(b.dataset.act==="up"&&i>0)[A[i-1],A[i]]=[A[i],A[i-1]];
+  if(b.dataset.act==="down"&&i<A.length-1)[A[i+1],A[i]]=[A[i],A[i+1]];
+  renderSignThumbs();markDirty();render()});
+function loadCanvas(f,M=2400){return new Promise(res=>{const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const k=Math.min(1,M/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c)};im.onerror=()=>{URL.revokeObjectURL(u);res(null)};im.src=u})}
+// 종이(밝은 영역) 네 모서리 자동 찾기
+function detectQuad(cv){
+  const W=cv.width,H=cv.height,k=Math.min(1,256/Math.max(W,H)),w=Math.max(8,Math.round(W*k)),h=Math.max(8,Math.round(H*k));
+  const sc=document.createElement("canvas");sc.width=w;sc.height=h;const g=sc.getContext("2d");g.drawImage(cv,0,0,w,h);const d=g.getImageData(0,0,w,h).data;
+  const gr=new Uint8Array(w*h),hist=new Array(256).fill(0);
+  for(let i=0;i<w*h;i++){const v=(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11)|0;gr[i]=v;hist[v]++}
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0,th=128;
+  for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=w*h-wB;if(!wF)break;sB+=t*hist[t];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;th=t}}
+  const lab=new Int32Array(w*h).fill(-1);let bestN=0,bestL=-1,cur=0;const q=new Int32Array(w*h);
+  for(let s=0;s<w*h;s++){if(gr[s]<=th||lab[s]>=0)continue;let qh=0,qt=0;q[qt++]=s;lab[s]=cur;let n=0;
+    while(qh<qt){const p=q[qh++];n++;const x=p%w,y=(p/w)|0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;const np=ny*w+nx;if(lab[np]<0&&gr[np]>th){lab[np]=cur;q[qt++]=np}}}
+    if(n>bestN){bestN=n;bestL=cur}cur++}
+  const inset=()=>[[W*.06,H*.06],[W*.94,H*.06],[W*.94,H*.94],[W*.06,H*.94]];
+  if(bestN<w*h*.15||bestN>w*h*.97)return inset();
+  let tl=[0,0,1e9],tr=[0,0,-1e9],br=[0,0,-1e9],bl=[0,0,1e9];
+  for(let p=0;p<w*h;p++){if(lab[p]!==bestL)continue;const x=p%w,y=(p/w)|0;
+    if(x+y<tl[2])tl=[x,y,x+y];if(x+y>br[2])br=[x,y,x+y];if(x-y>tr[2])tr=[x,y,x-y];if(x-y<bl[2])bl=[x,y,x-y]}
+  return [tl,tr,br,bl].map(([x,y])=>[(x+.5)/k,(y+.5)/k]);
+}
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+  const x=new Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homography(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const [x,y]=src[i],[u,v]=dst[i];
+  A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}return solve(A,b).concat(1)}
+// 비스듬한 사진 → 반듯한 A4, 그림자 없애고 바탕 하얗게
+function warpScan(cv,quad,bw){
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const land=(dist(quad[0],quad[1])+dist(quad[3],quad[2]))>(dist(quad[0],quad[3])+dist(quad[1],quad[2]))*1.15;
+  const W=land?1754:1240,H=land?1240:1754;
+  const Hm=homography([[0,0],[W,0],[W,H],[0,H]],quad);
+  const sd=cv.getContext("2d").getImageData(0,0,cv.width,cv.height).data,SW=cv.width,SH=cv.height;
+  const out=new Uint8ClampedArray(W*H*4),gray=new Float32Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const z=Hm[6]*x+Hm[7]*y+1,sx=(Hm[0]*x+Hm[1]*y+Hm[2])/z,sy=(Hm[3]*x+Hm[4]*y+Hm[5])/z;
+    const x0=Math.max(0,Math.min(SW-2,Math.floor(sx))),y0=Math.max(0,Math.min(SH-2,Math.floor(sy))),fx=Math.min(1,Math.max(0,sx-x0)),fy=Math.min(1,Math.max(0,sy-y0));
+    const i00=(y0*SW+x0)*4,i10=i00+4,i01=i00+SW*4,i11=i01+4,o=(y*W+x)*4;
+    for(let c=0;c<3;c++)out[o+c]=(sd[i00+c]*(1-fx)+sd[i10+c]*fx)*(1-fy)+(sd[i01+c]*(1-fx)+sd[i11+c]*fx)*fy;
+    out[o+3]=255;gray[y*W+x]=out[o]*.3+out[o+1]*.59+out[o+2]*.11}
+  if(bw){ // 배경 밝기 추정(블록 최댓값 → 흐리게) 후 나눠서 그림자 제거
+    const B=16,gw=Math.ceil(W/B),gh=Math.ceil(H/B);let bg=new Float32Array(gw*gh);
+    for(let by=0;by<gh;by++)for(let bx=0;bx<gw;bx++){let a=[];for(let y=by*B;y<Math.min(H,by*B+B);y+=2)for(let x=bx*B;x<Math.min(W,bx*B+B);x+=2)a.push(gray[y*W+x]);a.sort((p,q)=>q-p);bg[by*gw+bx]=a[Math.floor(a.length*.1)]||255}
+    for(let it=0;it<4;it++){const nb=new Float32Array(gw*gh);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<gw&&Y<gh){s+=bg[Y*gw+X];n++}}nb[y*gw+x]=s/n}bg=nb}
+    for(let y=0;y<H;y++){const gy=Math.min(gh-1.001,Math.max(0,y/B-.5)),y0=gy|0,fy=gy-y0;
+      for(let x=0;x<W;x++){const gx=Math.min(gw-1.001,Math.max(0,x/B-.5)),x0=gx|0,fx=gx-x0;
+        const b0=bg[y0*gw+x0]*(1-fx)+bg[y0*gw+x0+1]*fx,b1=bg[(y0+1)*gw+x0]*(1-fx)+bg[(y0+1)*gw+x0+1]*fx,bgv=Math.max(40,b0*(1-fy)+b1*fy);
+        const n=gray[y*W+x]/bgv;let v=(n-.45)/(.86-.45);v=v<0?0:v>1?1:Math.pow(v,1.6);const o=(y*W+x)*4,val=v*255;
+        // 파란/빨간 펜 색은 살리고 바탕만 하얗게
+        const r=out[o],g=out[o+1],bl=out[o+2],sat=Math.max(r,g,bl)-Math.min(r,g,bl);
+        if(sat>40&&v<.95){const k2=Math.min(1,val/Math.max(1,gray[y*W+x]));out[o]=Math.min(255,r*k2);out[o+1]=Math.min(255,g*k2);out[o+2]=Math.min(255,bl*k2)}
+        else out[o]=out[o+1]=out[o+2]=val}}
+  }
+  const c=document.createElement("canvas");c.width=W;c.height=H;c.getContext("2d").putImageData(new ImageData(out,W,H),0,0);
+  return new Promise(res=>{const src=c.toDataURL("image/jpeg",.85);c.toBlob(blob=>res({src,blob,w:W,h:H}),"image/jpeg",.85)});
+}
+let ed=null;
+function scanEditor(cv){return new Promise(res=>{
+  const box=$("scanEd"),vc=$("scCv"),svg=$("scSvg");let quad=detectQuad(cv),drag=-1;
+  const draw=()=>{const k=Math.min(1,1600/Math.max(cv.width,cv.height));vc.width=Math.round(cv.width*k);vc.height=Math.round(cv.height*k);vc.getContext("2d").drawImage(cv,0,0,vc.width,vc.height);place()};
+  const geo=()=>{const r=vc.getBoundingClientRect(),w=$("scWrap").getBoundingClientRect();return{s:r.width/cv.width,ox:r.left-w.left,oy:r.top-w.top}};
+  const place=()=>{const g=geo();const P=quad.map(([x,y])=>[g.ox+x*g.s,g.oy+y*g.s]);
+    svg.innerHTML=`<polygon points="${P.map(p=>p.join(",")).join(" ")}" fill="rgba(60,130,255,.15)" stroke="#3c82ff" stroke-width="2"/>`+P.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="16" fill="rgba(60,130,255,.35)" stroke="#fff" stroke-width="3"/>`).join("")};
+  const wrap=$("scWrap");
+  const pt=e=>{const w=wrap.getBoundingClientRect();return[e.clientX-w.left,e.clientY-w.top]};
+  wrap.onpointerdown=e=>{const g=geo(),[px,py]=pt(e);let bi=-1,bd=60;quad.forEach(([x,y],i)=>{const d=Math.hypot(g.ox+x*g.s-px,g.oy+y*g.s-py);if(d<bd){bd=d;bi=i}});drag=bi;if(bi>=0){wrap.setPointerCapture(e.pointerId);e.preventDefault()}};
+  wrap.onpointermove=e=>{if(drag<0)return;const g=geo(),[px,py]=pt(e);quad[drag]=[Math.max(0,Math.min(cv.width,(px-g.ox)/g.s)),Math.max(0,Math.min(cv.height,(py-g.oy)/g.s))];place()};
+  wrap.onpointerup=wrap.onpointercancel=()=>{drag=-1};
+  const close=v=>{box.style.display="none";window.removeEventListener("resize",place);res(v)};
+  $("scCancel").onclick=()=>close(null);
+  $("scReset").onclick=()=>{quad=detectQuad(cv);place()};
+  $("scRot").onclick=()=>{const c=document.createElement("canvas");c.width=cv.height;c.height=cv.width;const g=c.getContext("2d");g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(cv,0,0);
+    const H0=cv.height;quad=quad.map(([x,y])=>[H0-y,x]);quad=[quad[3],quad[0],quad[1],quad[2]];cv=c;draw()};
+  $("scOk").onclick=async()=>{$("scOk").disabled=true;$("scOk").textContent="처리 중…";await new Promise(r=>setTimeout(r,30));
+    try{close(await warpScan(cv,quad,$("scBw").checked))}finally{$("scOk").disabled=false;$("scOk").textContent="완료"}};
+  box.style.display="flex";window.addEventListener("resize",place);requestAnimationFrame(draw);
+})}
+dropZone($("signDrop"),$("signFile"),async fs=>{
+  const imgs=fs.filter(f=>f.type.startsWith("image/")||/\.(heic|heif)$/i.test(f.name));
+  for(let n=0;n<imgs.length;n++){const f=imgs[n];const cv=await loadCanvas(f);if(!cv){toast(f.name+": 이 사진 형식은 읽을 수 없습니다(JPG/PNG로 바꿔 주세요)");continue}
+    $("scTitle").textContent=`모서리 4개를 종이 끝에 맞추세요${imgs.length>1?` (${n+1}/${imgs.length})`:""}`;
+    const r=await scanEditor(cv);if(!r)continue;
+    const sc={id:"",w:r.w,h:r.h,src:r.src};(S.signScans=S.signScans||[]).push(sc);renderSignThumbs();render();
+    if(assets){try{const u=await assets.upload(r.blob);sc.id=u.id;imgCache[u.id]=r.src;delete sc.src}catch(e){toast("서명지를 공유 저장소에 올리지 못해 이 기기에서만 보입니다")}}
+    renderSignThumbs();markDirty();render();
+  }
+  if((S.signScans||[]).length)toast("서명지 스캔을 일지 맨 뒤 서명지 자리에 넣었습니다");
+});
 
 /* ============ 교육자료 읽기 ============ */
 async function inflateRaw(u8){
@@ -1585,8 +1719,10 @@ async function buildDocx(){
     }
     body+=topLogo(true)+tbl([22,96,22,38],rows);
   }
+  /* --- 서명지 스캔 --- */
+  for(const sc of (S.signScans||[])){const m=addImg(await getBytes(photoSrc(sc)),sc.w,sc.h);const [w,h]=fit(sc.w,sc.h,178,266);body+=para(drawing(m,w,h),{pb:true,align:"center"})}
   /* --- 확인서 --- */
-  signChunks().forEach((R,pIdx)=>{
+  if(!(S.signScans||[]).length||S.signBlank)signChunks().forEach((R,pIdx)=>{
     const rows=[{h:9,cells:["번호","직 종","성  명","서  명","번호","직 종","성  명","서  명"].map((t,j)=>({shade:1,paras:C(t),thick:j===4?["left"]:undefined}))}];
     for(let r=0;r<20;r++){const A=R[r]||["",""],B=R[r+20]||["",""],a=pIdx*40+r;
       rows.push({h:10.4,rule:"exact",cells:[{paras:C(a+1)},{paras:C(A[0],{sz:19})},{paras:C(A[1])},{},{paras:C(a+21),thick:["left"]},{paras:C(B[0],{sz:19})},{paras:C(B[1])},{}]})}
