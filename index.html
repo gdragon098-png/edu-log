@@ -196,10 +196,20 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
 
   <div class="sec main">
     <h2>④ 교육 내용</h2>
-    <div class="drop" id="matDrop">📄 교육자료 올리면 핵심 내용 뽑아서 채우기<br><span class="hint">한글(.hwp/.hwpx) · PDF · 워드 · 파워포인트 · 텍스트</span></div>
+    <div class="row" style="font-size:13.5px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><b style="flex:0 0 auto">요약 방식</b><label class="inl"><input type="radio" name="sumMode" value="app"> Claude 앱 (내 계정)</label><label class="inl"><input type="radio" name="sumMode" value="key"> API 키</label><label class="inl"><input type="radio" name="sumMode" value="local"> 간단 요약</label></div>
+    <div class="drop" id="matDrop">📄 교육자료 올리면 요약해서 채우기<br><span class="hint">한글(.hwp/.hwpx) · PDF · 워드 · 파워포인트 · 텍스트</span></div>
     <input type="file" id="matFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.pptx,.txt,.md,image/*">
     <div class="row" style="margin-top:8px;font-size:13.5px;align-items:center;flex-wrap:wrap"><label class="inl"><input type="radio" name="matMode" value="replace" checked> 기존 내용 바꾸기</label><label class="inl"><input type="radio" name="matMode" value="append"> 뒤에 추가</label><button class="btn sm" id="undoMat" style="flex:0 0 auto" hidden>되돌리기</button></div>
     <div class="status" id="matStatus"></div>
+    <div id="appBox" style="display:none;margin-top:8px;padding:10px;border-radius:8px;background:#eef3ff;font-size:13.5px;line-height:1.5">
+      <b>Claude 앱으로 요약하기</b>
+      <div style="margin:6px 0 4px">① 버튼을 누르면 요약 요청문이 복사되고 Claude가 열립니다. <b>새 대화</b>에 붙여넣고 보내세요.<span id="appAttach" style="color:#b03a2e"></span></div>
+      <button class="btn primary" id="appCopy" style="width:100%">요약 요청 복사하고 Claude 열기</button>
+      <div style="margin:10px 0 4px">② Claude 답을 <b>전부</b> 복사해서 아래에 붙여넣고 [채우기]를 누르세요.</div>
+      <textarea id="appPaste" rows="4" placeholder="Claude의 답을 여기에 붙여넣기"></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn primary" id="appFill">채우기</button><button class="btn" id="appClose" style="flex:0 0 auto">닫기</button></div>
+    </div>
+
     <label>교육 제목 (표지 “&lt; 제목 &gt;” · 한 줄에 하나 · 비우면 표시 안 함)</label>
     <textarea id="f_titles" rows="2"></textarea>
     <div id="topics"></div>
@@ -237,7 +247,7 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
     <div class="hint">명단이 있는 직종은 ② 교육 인원에서 체크로 고르고, 인원수·확인서 이름이 자동으로 채워집니다.</div>
     <label>교육 실시자 목록 (한 줄에 “성명 직책”)</label><textarea id="c_instructors" rows="4"></textarea>
     <label>교육장소 목록 (한 줄에 하나)</label><textarea id="c_places" rows="3"></textarea>
-    <label>Claude API 키 (선택 — 넣으면 교육자료를 Claude가 요약)</label><input type="password" id="c_apiKey" autocomplete="off" placeholder="sk-ant-로 시작하는 키">
+    <label>Claude API 키 (요약 방식이 “API 키”일 때 사용)</label><input type="password" id="c_apiKey" autocomplete="off" placeholder="sk-ant-로 시작하는 키">
     <div class="hint">키는 이 휴대폰에만 저장되고 Anthropic 외에는 보내지 않습니다. 요약 1회에 보통 수십 원 정도 요금이 나옵니다. 키가 없으면 간단 요약으로 채웁니다.</div>
     <hr style="margin:14px 0;border:0;border-top:1px solid var(--line)">
     <div style="font-size:13px;font-weight:700;color:var(--mute)">이 일지의 세부 문구</div>
@@ -1363,10 +1373,10 @@ async function aiSummary(parts,images){
 }
 function status(msg,cls){const s=$("matStatus");s.style.display=msg?"block":"none";s.className="status"+(cls?" "+cls:"");s.textContent=msg}
 dropZone($("matDrop"),$("matFile"),async fs=>{
-  if(!fs.length)return;const zone=$("matDrop");zone.style.pointerEvents="none";
+  if(!fs.length)return;if(sumMode()==="app")return appPrepare(fs);const zone=$("matDrop");zone.style.pointerEvents="none";
   try{
     status(`자료 ${fs.length}개 읽는 중…`);
-    const KEY=(CFG.apiKey||"").trim();const maxImg=KEY?20:0;
+    const KEY=sumMode()==="key"?(CFG.apiKey||"").trim():"";if(sumMode()==="key"&&!KEY){status("✖ ⚙ 공용 설정에 Claude API 키를 먼저 넣어 주세요 (또는 요약 방식을 바꾸세요)","err");zone.style.pointerEvents="";return}const maxImg=KEY?20:0;
     const parts=[],images=[],warn=[];
     for(const f of fs){
       try{
@@ -1396,6 +1406,49 @@ dropZone($("matDrop"),$("matFile"),async fs=>{
   }catch(e){status("✖ "+(e.message||e),"err")}
   finally{zone.style.pointerEvents=""}
 });
+function sumMode(){return CFG.sumMode||"app"}
+document.querySelectorAll("input[name=sumMode]").forEach(r=>{r.checked=r.value===sumMode();r.onchange=()=>{CFG.sumMode=r.value;saveCfgSoon();$("appBox").style.display="none";status("");
+  if(r.value==="key"&&!(CFG.apiKey||"").trim()){$("cfgBox").open=true;toast("⚙ 공용 설정 맨 아래에 API 키를 넣어 주세요");setTimeout(()=>$("c_apiKey").focus(),100)}}});
+let appReq="";
+async function appPrepare(fs){
+  const parts=[],attach=[];status(`자료 ${fs.length}개 읽는 중…`);$("appBox").style.display="none";
+  for(const f of fs){
+    if(f.type.startsWith("image/")){attach.push(f.name);continue}
+    try{let t="";if(ext(f)==="pdf"){t=cleanText(await pdfText(await pdfOpen(await f.arrayBuffer())))}else t=cleanText(await extractText(f));
+      if(readable(t))parts.push({name:f.name,text:t.slice(0,120000)});else attach.push(f.name)}catch(e){attach.push(f.name)}
+  }
+  const ctx=`(교육구분: ${TYPE_NAMES[S.type]}, 대상: ${S.group})`;
+  appReq=`${AI_PROMPT}\n- 답은 위 형식의 JSON 하나만, 코드 블록(\`\`\`json)으로 주세요. 다른 설명은 붙이지 마세요.\n\n${ctx}\n\n`+
+    (attach.length?`이 메시지에 첨부한 파일(${attach.join(", ")})도 교육자료입니다.\n\n`:"")+parts.map(p=>`[자료: ${p.name}]\n${p.text}`).join("\n\n");
+  $("appAttach").textContent=attach.length?` ※ 글자를 읽지 못한 자료(${attach.join(", ")})는 Claude에 파일로 직접 첨부하세요.`:"";
+  $("appPaste").value="";$("appBox").style.display="block";
+  status(parts.length?`자료를 읽었습니다 (${parts.map(p=>p.name).join(", ")}). 아래 순서대로 요약하세요.`:"자료 글자를 읽지 못했습니다. 요청문을 붙여넣을 때 파일을 직접 첨부하세요.","ok");
+  $("appBox").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){
+  const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,t.length);
+  let ok=false;try{ok=document.execCommand("copy")}catch(e2){}ta.remove();return ok}}
+$("appCopy").onclick=async()=>{if(!appReq)return;const ok=await copyText(appReq);
+  if(!ok){toast("복사하지 못했습니다. 다시 눌러 주세요",4000);return}
+  toast("복사했습니다. Claude 새 대화에 붙여넣고 보내세요",4000);setTimeout(()=>window.open("https://claude.ai/new","_blank"),400)};
+function parseClaude(raw){
+  let t=String(raw||"").replace(/```(?:json)?/gi,"");const i=t.indexOf("{"),j=t.lastIndexOf("}");if(i<0||j<i)throw new Error("Claude 답에서 결과를 찾지 못했습니다. 답 전체를 복사했는지 확인해 주세요");
+  t=t.slice(i,j+1).replace(/[“”]/g,'"');
+  try{return JSON.parse(t)}catch(e){}
+  let out="",q=false,bs=false;for(const c of t){if(q){if(bs){bs=false;out+=c;continue}if(c==="\\"){bs=true;out+=c;continue}if(c==='"')q=false;if(c==="\n"){out+="\\n";continue}if(c==="\r")continue;out+=c}else{if(c==='"')q=true;out+=c}}
+  try{return JSON.parse(out)}catch(e){throw new Error("Claude 답의 형식을 읽지 못했습니다. 답 전체(코드 블록 포함)를 다시 복사해 주세요")}
+}
+$("appFill").onclick=()=>{
+  try{const res=parseClaude($("appPaste").value);if(!Array.isArray(res.topics)||!res.topics.length)throw new Error("Claude 답에 교육내용이 없습니다");
+    undoTopics={topics:clone(S.topics),titles:S.titles};
+    const mode=document.querySelector("input[name=matMode]:checked").value;
+    const tp=res.topics.map(t=>({heading:String(t.heading||""),subject:String(t.subject||"").replace(/^(주제|제목)\s*:\s*/,""),body:String(t.body||"")}));
+    const ti=(res.titles||[]).map(String);
+    if(mode==="append"){S.topics.push(...tp);S.titles=[S.titles,...ti].filter(Boolean).join("\n")}else{S.topics=tp;S.titles=ti.join("\n")}
+    $("f_titles").value=S.titles;renderTopics();markDirty();render();$("undoMat").hidden=false;$("appBox").style.display="none";appReq="";
+    status("✔ Claude 요약으로 채웠습니다. 내용을 확인·수정하세요.","ok");$("topics").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){toast(e.message,5000)}};
+$("appClose").onclick=()=>{$("appBox").style.display="none";status("")};
 $("undoMat").onclick=()=>{if(!undoTopics)return;S.topics=undoTopics.topics;S.titles=undoTopics.titles;undoTopics=null;$("undoMat").hidden=true;$("f_titles").value=S.titles;renderTopics();markDirty();render();status("")};
 
 /* ============ 내려받기 ============ */
