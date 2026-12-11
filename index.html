@@ -192,7 +192,7 @@ details>summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0;mi
   <div class="sec main">
     <h2>② 교육 인원</h2>
     <div id="peopleBox"></div>
-    <label>교육대상 문구 (비우면 자동)</label><input type="text" id="f_target">
+    <label>교육대상 문구 (비우면 자동 · 엔터로 줄바꿈)</label><textarea id="f_target" rows="2" placeholder="예: 환경직 근로자 13명&#10;(A조·B조)"></textarea>
   </div>
 
   <div class="sec main">
@@ -1083,7 +1083,7 @@ function cover(){
    <tr><td class="lbl">교육<br>구분</td><td class="in"><div class="etype">${types.map(t=>`<div class="${+t[0]===et?"on":""}">${esc(t)}</div>`).join("")}</div></td></tr>
    <tr><td class="lbl">교<br>육<br>인<br>원</td><td class="in"><table class="inner cnt">
      <tr><td class="l c">구 &nbsp; &nbsp; 분</td><td class="n">계</td><td class="n">남</td><td class="n">여</td><td>교육대상</td></tr>
-     <tr><td class="l">교육대상 &nbsp; 근로자수</td><td>${c.t[0]}</td><td>${c.t[1]}</td><td>${c.t[2]}</td><td rowspan="3">${esc(targetText(c))}</td></tr>
+     <tr><td class="l">교육대상 &nbsp; 근로자수</td><td>${c.t[0]}</td><td>${c.t[1]}</td><td>${c.t[2]}</td><td rowspan="3" style="white-space:pre-line;line-height:1.45">${esc(targetText(c))}</td></tr>
      <tr><td class="l">교육실시 &nbsp; 근로자수</td><td>${c.d[0]}</td><td>${c.d[1]}</td><td>${c.d[2]}</td></tr>
      <tr><td class="l">교육미실시 근로자수</td><td>${c.n[0]}</td><td>${c.n[1]}</td><td>${c.n[2]}</td></tr></table></td></tr>
    <tr><td class="lbl">교육<br>내용</td><td class="in"><table class="inner ct">
